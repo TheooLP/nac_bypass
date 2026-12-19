@@ -8,7 +8,10 @@
 ## Variables
 VERSION="0.1.1-1746786622"
 
-BRINT=br0 # bridge interface
+# SWINT is not read directly here; it is forwarded to nac_bypass_setup.sh via
+# passthrough_args. It is kept for documentation of the default and symmetry
+# with COMPINT, which is read below to watch the target's link state.
+# shellcheck disable=SC2034
 SWINT=eth0 # network interface plugged into switch
 COMPINT=eth1 # network interface plugged into victim machine
 STATE_INTERFACE=0
@@ -16,6 +19,9 @@ STATE_COUNTER=0
 THRESHOLD_UP=3
 THRESHOLD_DOWN=5
 TIMER="5s"
+
+## Arguments collected here are forwarded to nac_bypass_setup.sh on every call
+passthrough_args=()
 
 SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
 
@@ -25,6 +31,11 @@ Usage() {
   echo "    -h          display this help"
   echo "    -1 <eth>    network interface plugged into switch"
   echo "    -2 <eth>    network interface plugged into victim machine"
+  echo "    -g <MAC>    set gateway MAC address (GWMAC) manually"
+  echo "    -t <MAC>    set target MAC address (COMPMAC) manually"
+  echo "    -T <IP>     set target IP address (COMIP) manually"
+  echo "    -R          enable port redirection for Responder"
+  echo "    -S          enable port redirection for OpenSSH and start the service"
   exit 0
 }
 
@@ -40,6 +51,9 @@ CheckParams() {
     do
       case "$opts" in
         "1")
+          # Kept for symmetry with -2 and to document the mapping; the value is
+          # consumed by nac_bypass_setup.sh via passthrough_args, not read here.
+          # shellcheck disable=SC2034
           SWINT=$OPTARG
           # --- use both this argument for current and subsequent script ---
           passthrough_args+=("-${opts}" "${OPTARG}")
@@ -68,7 +82,7 @@ CheckParams() {
 }
 
 ## Main
-CheckParams $@
+CheckParams "$@"
 
 ## Run Initial Configuration
 bash "${SCRIPT_DIR}/nac_bypass_setup.sh" -a -i "${passthrough_args[@]}"
@@ -76,8 +90,11 @@ bash "${SCRIPT_DIR}/nac_bypass_setup.sh" -a -i "${passthrough_args[@]}"
 ## Loop
 while true
 do
-    NETWORK_STATE_INTERFACE=`cat "/sys/class/net/$COMPINT/carrier"`
- 
+    ## The carrier file only exists while the interface does; if it has gone
+    ## away (interface renamed/removed) treat the link as down rather than
+    ## crashing the monitoring loop on a failed read.
+    NETWORK_STATE_INTERFACE=$(cat "/sys/class/net/$COMPINT/carrier" 2>/dev/null || echo 0)
+
     if [ "$NETWORK_STATE_INTERFACE" -ne "$STATE_INTERFACE" ]; then
 
         STATE_COUNTER=0

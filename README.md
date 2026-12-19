@@ -16,7 +16,7 @@ The NACkered script and our nac_bypass_setup.sh solution were written and tested
 The nac_bypass_setup.sh script has the following parameters:
 
 ```bash
-nac_bypass_setup.sh v0.6.4 usage:
+nac_bypass_setup.sh v0.6.5 usage:
     -1 <eth>    network interface plugged into switch
     -2 <eth>    network interface plugged into victim machine
     -a          autonomous mode
@@ -29,7 +29,7 @@ nac_bypass_setup.sh v0.6.4 usage:
     -h          display this help
     -i          start initial setup only
     -r          reset all settings
-    -R          enable port redirection for Responder.py
+    -R          enable port redirection for Responder
     -S          enable port redirection for OpenSSH and start the service
 ```
 
