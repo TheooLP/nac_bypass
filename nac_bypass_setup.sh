@@ -254,9 +254,29 @@ InitialSetup() {
         echo
     fi
 
-    brctl addbr $BRINT # create bridge
-    brctl addif $BRINT $COMPINT # add computer side to bridge
-    brctl addif $BRINT $SWINT # add switch side to bridge
+    ## Create the bridge only if it does not already exist, so that a re-run
+    ## after a crash or an early exit reuses the existing bridge instead of
+    ## aborting on "device already exists".
+    if [ -d "/sys/class/net/$BRINT" ]; then
+        echo -e "$INFO [ * ] Bridge $BRINT already exists, reusing it$TXTRST"
+    else
+        brctl addbr $BRINT # create bridge
+    fi
+
+    ## Enslave each interface only if it is not already a port of our bridge.
+    ## If it belongs to another bridge, warn instead of silently failing.
+    for IFACE in $COMPINT $SWINT; do
+        if [ -d "/sys/class/net/$IFACE/brport" ]; then
+            IFACE_MASTER=$(basename "$(readlink "/sys/class/net/$IFACE/master" 2>/dev/null)" 2>/dev/null)
+            if [ "$IFACE_MASTER" = "$BRINT" ]; then
+                echo -e "$INFO [ * ] Interface $IFACE is already a port of $BRINT, keeping it$TXTRST"
+            else
+                echo -e "$WARN [ ! ] Interface $IFACE is already enslaved to bridge '$IFACE_MASTER', not '$BRINT'. Reset first (-r) if this is unexpected.$TXTRST"
+            fi
+        else
+            brctl addif $BRINT $IFACE # add interface to bridge
+        fi
+    done
 
     # Disable STP for the bridge in order to avoid leaking the bridge's MAC
     ip link set dev br0 type bridge stp_state 0
@@ -336,6 +356,10 @@ ConnectionSetup() {
             echo -e "$INFO [ * ] Skip packet capture as values are manually provided $TXTRST"
         else
             echo -e "$INFO [ * ] Listening for TCP traffic ($CAPTURE_COUNT packets)...$TXTRST"
+            ## Remove a leftover capture file first: tcpdump drops privileges for
+            ## the capture and cannot overwrite a file owned by root from a
+            ## previous (possibly interrupted) run.
+            rm -f "$TEMP_FILE"
             tcpdump -i $COMPINT -s0 -w $TEMP_FILE -c $CAPTURE_COUNT 'tcp[13] & 18 == 2'
         fi
 
